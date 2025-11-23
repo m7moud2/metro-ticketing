@@ -1,0 +1,273 @@
+// Prisma Schema for Metro Ticketing System
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER MANAGEMENT
+// ============================================
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model User {
+  id            String      @id @default(uuid())
+  email         String      @unique
+  phone         String?     @unique
+  password      String
+  fullName      String
+  role          UserRole    @default(USER)
+  status        UserStatus  @default(ACTIVE)
+  
+  // Profile
+  avatar        String?
+  dateOfBirth   DateTime?
+  
+  // Premium
+  isPremium     Boolean     @default(false)
+  premiumUntil  DateTime?
+  
+  // Timestamps
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  lastLoginAt   DateTime?
+  
+  // Relations
+  wallet        Wallet?
+  tickets       Ticket[]
+  subscriptions Subscription[]
+  transactions  Transaction[]
+  
+  @@index([email])
+  @@index([phone])
+  @@map("users")
+}
+
+// ============================================
+// WALLET SYSTEM
+// ============================================
+
+model Wallet {
+  id            String      @id @default(uuid())
+  userId        String      @unique
+  balance       Decimal     @default(0) @db.Decimal(10, 2)
+  
+  // Timestamps
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  // Relations
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("wallets")
+}
+
+// ============================================
+// TRANSACTIONS
+// ============================================
+
+enum TransactionType {
+  WALLET_RECHARGE
+  TICKET_PURCHASE
+  SUBSCRIPTION_PURCHASE
+  TRANSFER_SENT
+  TRANSFER_RECEIVED
+  REFUND
+  PREMIUM_SUBSCRIPTION
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model Transaction {
+  id            String              @id @default(uuid())
+  userId        String
+  type          TransactionType
+  amount        Decimal             @db.Decimal(10, 2)
+  status        TransactionStatus   @default(PENDING)
+  description   String
+  
+  // Payment Details
+  paymentMethod String?
+  paymentRef    String?
+  
+  // Metadata
+  metadata      Json?
+  
+  // Timestamps
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  
+  // Relations
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+// ============================================
+// TICKETS
+// ============================================
+
+enum TicketStatus {
+  ACTIVE
+  USED
+  EXPIRED
+  CANCELLED
+}
+
+enum TicketType {
+  SINGLE
+  RETURN
+}
+
+model Ticket {
+  id            String        @id @default(uuid())
+  userId        String
+  type          TicketType
+  
+  // Journey Details
+  fromStation   String
+  toStation     String
+  price         Decimal       @db.Decimal(10, 2)
+  
+  // Status
+  status        TicketStatus  @default(ACTIVE)
+  qrCode        String        @unique
+  
+  // Usage
+  purchasedAt   DateTime      @default(now())
+  usedAt        DateTime?
+  expiresAt     DateTime
+  
+  // Relations
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([status])
+  @@index([qrCode])
+  @@map("tickets")
+}
+
+// ============================================
+// SUBSCRIPTIONS
+// ============================================
+
+enum SubscriptionType {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+model Subscription {
+  id            String              @id @default(uuid())
+  userId        String
+  type          SubscriptionType
+  
+  // Details
+  name          String
+  price         Decimal             @db.Decimal(10, 2)
+  ridesPerMonth Int
+  ridesUsed     Int                 @default(0)
+  
+  // Status
+  status        SubscriptionStatus  @default(ACTIVE)
+  
+  // Dates
+  startDate     DateTime            @default(now())
+  endDate       DateTime
+  
+  // Relations
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+// ============================================
+// STATIONS
+// ============================================
+
+model Station {
+  id            String      @id @default(uuid())
+  nameAr        String
+  nameEn        String
+  code          String      @unique
+  line          String
+  latitude      Decimal?    @db.Decimal(10, 8)
+  longitude     Decimal?    @db.Decimal(11, 8)
+  isActive      Boolean     @default(true)
+  
+  // Timestamps
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  @@index([code])
+  @@index([line])
+  @@map("stations")
+}
+
+// ============================================
+// PRICING
+// ============================================
+
+model Pricing {
+  id            String      @id @default(uuid())
+  fromStation   String
+  toStation     String
+  price         Decimal     @db.Decimal(10, 2)
+  
+  // Timestamps
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  @@unique([fromStation, toStation])
+  @@map("pricing")
+}
+
+// ============================================
+// ADMIN & ANALYTICS
+// ============================================
+
+model Revenue {
+  id            String      @id @default(uuid())
+  date          DateTime    @default(now())
+  source        String      // ticket, wallet, subscription, etc.
+  amount        Decimal     @db.Decimal(10, 2)
+  
+  // Metadata
+  metadata      Json?
+  
+  @@index([date])
+  @@index([source])
+  @@map("revenues")
+}

@@ -1,11 +1,11 @@
 import { Response, NextFunction } from 'express';
 import prisma from '../config/database';
-import { AppError } from '../middlewares/errorHandler';
+// import { AppError } from '../middlewares/errorHandler'; // Unused import removed
 import { AuthRequest } from '../middlewares/auth';
 
 export class AdminController {
     // Get dashboard statistics
-    static async getStats(req: AuthRequest, res: Response, next: NextFunction) {
+    static async getStats(_req: AuthRequest, res: Response, next: NextFunction) {
         try {
             const [
                 totalUsers,
@@ -56,7 +56,7 @@ export class AdminController {
     }
 
     // Get weekly revenue
-    static async getWeeklyRevenue(req: AuthRequest, res: Response, next: NextFunction) {
+    static async getWeeklyRevenue(_req: AuthRequest, res: Response, next: NextFunction) {
         try {
             const sevenDaysAgo = new Date();
             sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
@@ -80,7 +80,7 @@ export class AdminController {
             });
 
             // Sum revenues by day
-            revenues.forEach(rev => {
+            revenues.forEach((rev: any) => {
                 const dayIndex = rev.date.getDay();
                 const dayName = days[dayIndex];
                 if (dayName) {

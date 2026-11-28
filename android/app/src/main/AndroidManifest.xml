@@ -3,6 +3,7 @@
 
     <!-- أذونات NFC (تم إزالة التكرار) -->
     <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.CAMERA" />
     
     <!-- متطلبات الأجهزة -->
     <uses-feature android:name="android.hardware.nfc" android:required="true" />

@@ -8,7 +8,7 @@ const router = Router();
 
 router.use(authenticate);
 
-router.get('/', (req, res) => {
+router.get('/', (_req, res) => {
     res.json({
         success: true,
         message: 'Subscriptions feature coming soon',

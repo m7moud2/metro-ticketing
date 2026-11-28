@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:metro_ticketing/core/theme/app_colors.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class QrScanScreen extends StatefulWidget {
   final String title;
@@ -24,6 +25,24 @@ class _QrScanScreenState extends State<QrScanScreen> {
   void dispose() {
     cameraController.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _requestCameraPermission();
+  }
+
+  Future<void> _requestCameraPermission() async {
+    final status = await Permission.camera.request();
+    if (status != PermissionStatus.granted) {
+      // Permission denied – show a snackbar
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('يرجى السماح بالوصول إلى الكاميرا')),
+        );
+      });
+    }
   }
 
   void _onDetect(BarcodeCapture capture) {
@@ -63,23 +82,28 @@ class _QrScanScreenState extends State<QrScanScreen> {
       ),
       body: Stack(
         children: [
-          MobileScanner(
-            controller: cameraController,
-            onDetect: _onDetect,
+          // Full‑screen scanner preview
+          Positioned.fill(
+            child: MobileScanner(
+              controller: cameraController,
+              onDetect: _onDetect,
+            ),
           ),
-          // Overlay
-          Container(
-            decoration: ShapeDecoration(
-              shape: QrScannerOverlayShape(
-                borderColor: AppColors.primary,
-                borderRadius: 10,
-                borderLength: 30,
-                borderWidth: 10,
-                cutOutSize: 300,
+          // Semi‑transparent overlay with cut‑out
+          Positioned.fill(
+            child: Container(
+              decoration: ShapeDecoration(
+                shape: QrScannerOverlayShape(
+                  borderColor: AppColors.primary,
+                  borderRadius: 10,
+                  borderLength: 30,
+                  borderWidth: 10,
+                  cutOutSize: 300,
+                ),
               ),
             ),
           ),
-          // Description Text
+          // Description Text at bottom
           Positioned(
             bottom: 80,
             left: 0,

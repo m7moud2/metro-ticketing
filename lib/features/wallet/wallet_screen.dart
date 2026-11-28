@@ -8,6 +8,7 @@ import 'package:metro_ticketing/features/wallet/transfer_balance_dialog.dart';
 import 'package:metro_ticketing/features/wallet/providers/wallet_provider.dart';
 import 'package:metro_ticketing/features/wallet/metro_card_recharge_screen.dart';
 import 'package:metro_ticketing/features/scan/presentation/pages/qr_scan_screen.dart';
+import 'package:metro_ticketing/features/nfc/screens/nfc_manager_screen.dart';
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key});
@@ -231,6 +232,19 @@ class WalletScreen extends StatelessWidget {
                   label: 'مسح QR',
                   color: AppColors.secondary,
                   onPressed: () => _scanQrCode(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.credit_card,
+                  label: 'استعلام الرصيد',
+                  color: Colors.purple,
+                  onPressed: () => _navigateToCheckBalance(context),
                 ),
               ),
             ],
@@ -524,6 +538,18 @@ class WalletScreen extends StatelessWidget {
       context,
       MaterialPageRoute(
         builder: (context) => const MetroCardRechargeScreen(),
+      ),
+    );
+  }
+
+  void _navigateToCheckBalance(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChangeNotifierProvider(
+          create: (_) => NfcProvider(),
+          child: const NfcManagerScreen(),
+        ),
       ),
     );
   }

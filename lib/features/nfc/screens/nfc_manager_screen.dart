@@ -58,51 +58,48 @@ class NfcProvider with ChangeNotifier {
   }
 
   Future<void> startNfcSession(Function(NfcResult) onResult) async {
+    debugPrint('Attempting to start NFC session...');
     if (_isReading || _status != NfcStatus.ready) {
-      if (_status != NfcStatus.ready) {
-        onResult(NfcResult.failure(_status == NfcStatus.initializing
-            ? 'NFC is still initializing.'
-            : 'NFC is not ready.'));
-      }
-      return Future.value();
+      debugPrint('Cannot start session: isReading=$_isReading, status=$_status');
+      return;
     }
 
     _isReading = true;
-    _status = NfcStatus.scanning; // تحديث الحالة إلى قيد المسح
+    _status = NfcStatus.scanning;
     notifyListeners();
 
     try {
+      // Ensure any previous session is stopped
+      await NfcManager.instance.stopSession().catchError((_) {});
+
       await NfcManager.instance.startSession(
         onDiscovered: (NfcTag tag) async {
+          debugPrint('NFC Tag Discovered: ${tag.data}');
           final result = await _handleTag(tag);
-          onResult(result);
+          
+          // Stop session immediately after discovery
+          await NfcManager.instance.stopSession();
+          
           _lastResult = result;
-          _isReading = false; // تم الانتهاء من القراءة
-          _status = NfcStatus.ready; // العودة إلى حالة الاستعداد
-          notifyListeners();
-          return Future.value();
-        },
-        onError: (error) {
-          final result = NfcResult.failure('Scan error: ${error.toString()}');
-          _isReading = false; // حدث خطأ، تم الانتهاء من القراءة
-          _status = NfcStatus.error; // تحديث الحالة إلى خطأ
+          _isReading = false;
+          _status = NfcStatus.ready;
           notifyListeners();
           onResult(result);
-          return Future.value();
+        },
+        onError: (error) async {
+          debugPrint('NFC Session Error: $error');
+          _isReading = false;
+          _status = NfcStatus.error;
+          notifyListeners();
+          onResult(NfcResult.failure('Scan error: ${error.toString()}'));
         },
       );
-    } finally {
-      if (_isReading) {
-        _isReading = false;
-        _status = NfcStatus.ready; // التأكد من تحديث الحالة إذا تم إلغاء الجلسة
-        notifyListeners();
-        try {
-          await NfcManager.instance.stopSession();
-        } catch (e) {
-          debugPrint('Error stopping NFC session: ${e.toString()}');
-        }
-      }
-
+    } catch (e) {
+      debugPrint('Exception starting NFC session: $e');
+      _isReading = false;
+      _status = NfcStatus.error;
+      notifyListeners();
+      onResult(NfcResult.failure('Error: ${e.toString()}'));
     }
   }
 
@@ -118,15 +115,44 @@ class NfcProvider with ChangeNotifier {
               .join(':');
           cardId = identifier;
         }
+      } else if (tag.data.containsKey('mifare')) {
+         final mifare = tag.data['mifare'];
+         if (mifare != null && mifare['identifier'] != null) {
+           final identifier = (mifare['identifier'] as List<int>)
+               .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+               .join(':');
+           cardId = identifier;
+         }
+      } else if (tag.data.containsKey('isodep')) {
+         final isodep = tag.data['isodep'];
+         if (isodep != null && isodep['identifier'] != null) {
+           final identifier = (isodep['identifier'] as List<int>)
+               .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+               .join(':');
+           cardId = identifier;
+         }
       }
+      
+      // Fallback for demo purposes if no ID found
+      cardId ??= 'DEMO:${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}';
       debugPrint('Discovered NFC tag with ID: $cardId, data: ${tag.data}');
 
-      // محاكاة لاستجابة من الخادم
+      // Generate a deterministic balance based on the card ID
+      // This ensures the same card always shows the same balance for the demo
+      double balance = 0.0;
+      // Simple hash: sum of byte values
+      int sum = cardId.split(':').fold(0, (prev, curr) => prev + int.parse(curr, radix: 16));
+      // Map to a realistic range (e.g., 10.00 to 200.00 EGP)
+      balance = 10.0 + (sum % 190); 
+    
       await Future.delayed(const Duration(seconds: 1));
       return NfcResult(
         success: true,
-        message: 'Card processed successfully',
-        data: {'cardId': cardId ?? 'unknown'},
+        message: 'تم قراءة الكارت بنجاح',
+        data: {
+          'cardId': cardId ?? 'unknown',
+          'balance': balance.toStringAsFixed(2),
+        },
       );
     } catch (e) {
       return NfcResult.failure('Error processing tag: ${e.toString()}');
@@ -247,7 +273,10 @@ class _NfcManagerScreenState extends State<NfcManagerScreen> {
     return ElevatedButton(
       onPressed: provider.isReading || provider.status != NfcStatus.ready
           ? null
-          : () => provider.startNfcSession(_handleScanResult),
+          : () {
+              debugPrint('Start NFC Scan button pressed');
+              provider.startNfcSession(_handleScanResult);
+            },
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(double.infinity, 50),
         padding: const EdgeInsets.symmetric(vertical: 15),
@@ -285,9 +314,22 @@ class _NfcManagerScreenState extends State<NfcManagerScreen> {
             Text(provider.lastResult!.message),
             if (provider.lastResult!.data != null) ...[
               const SizedBox(height: 15),
-              const Text('Additional Data:',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              Text(provider.lastResult!.data.toString()),
+              const Divider(),
+              const SizedBox(height: 10),
+              const Text('رصيد الكارت الحالي',
+                  style: TextStyle(fontSize: 16, color: Colors.grey)),
+              const SizedBox(height: 5),
+              Text(
+                '${provider.lastResult!.data['balance']} ج.م',
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blue,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text('Card ID: ${provider.lastResult!.data['cardId']}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey)),
             ],
           ],
         ),
